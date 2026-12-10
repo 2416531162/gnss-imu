@@ -166,6 +166,29 @@ data class FusionConfig(
     val trustDualMaxM: Double = 0.03,
     /** 可信 RTK 块与推算的差超过 max(这个, [gateSigmas]·σ) 就不采用（米）。 */
     val trustGateMinM: Double = 0.03,
+    /**
+     * 多路径（RTK 不满足可信条件但还是固定解）时：不丢掉，降权使用。
+     * 多路径误差大小用左右天线之差实时估计：两根天线相距 0.4 m，多路径基本独立，
+     * 换算到车体中心后本应相同，差值就是两根天线误差之差。实车：开阔地左右差 std 10–16 mm，
+     * 坡地（多路径）34 mm、单天线误差约 25–30 mm；更差的一趟 50 mm、单天线 40–50 mm。
+     * false = 只用可信 RTK（旧做法），多路径区只靠推算，推到超限就不可用。
+     */
+    val mpUseDegraded: Boolean = true,
+    /** 两根天线多路径误差的相关系数（实车 0.27–0.48），用来从左右差换算单天线误差。 */
+    val mpCorr: Double = 0.4,
+    /** 左右差均方的平均时间（秒）。 */
+    val mpWindowS: Double = 20.0,
+    /** 降权块的观测误差 ≥ 多路径估计 × 这个（块内快变部分）。 */
+    val mpBlockRatio: Double = 0.35,
+    /** 多路径变大时，慢漂状态的方差跟上去的时间（秒）。 */
+    val mpAdaptS: Double = 2.0,
+    /**
+     * 多路径明显时（单天线误差估计 > 1.5 × [rtkDriftSigmaM]）慢漂的相关时间（秒）。
+     * 多路径变化比开阔地的慢漂慢（实车坡地的误差到 15–30 s 还在变大），按 10 s 平均会把它当成能平均掉的噪声。
+     */
+    val mpTauS: Double = 30.0,
+    /** 降权 RTK 的 sigma_u 上限（米），超过就不用。 */
+    val mpSigmaUMaxM: Double = 0.08,
     /** 可信 RTK 连续这么多块都对不上且方向一致：说明推算错了，按 RTK 重新起算。 */
     val reanchorBlocks: Int = 10,
     /**

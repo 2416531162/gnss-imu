@@ -156,7 +156,7 @@ class ImuLedTest {
         assertTrue(maxSigma < imuCfg.sigmaTotalMaxM)
     }
 
-    /** 一根天线假固定（整体偏 6 cm）：左右对不上，RTK 不采用，高程靠 IMU，照样准；不报冻结 */
+    /** 一根天线假固定（整体偏 6 cm）：左右对不上，RTK 降权使用，高程靠 IMU，照样准；不报冻结 */
     @Test
     fun falseFixOnOneAntenna_rtkNotUsed() {
         val sim = Sim(imuCfg, ground = hilly)
@@ -167,7 +167,8 @@ class ImuLedTest {
         val o = sim.fusion.output()
         println("右天线偏 6 cm：误差 %+.1f mm，左右差 %.1f cm，%s".format(sim.err(o) * 1e3, o.dualMismatchM * 100, o.center.reason))
         assertTrue(abs(sim.err(o)) < 0.006)
-        assertTrue(o.center.reason.contains("左右天线差"))
+        assertTrue(o.center.reason.contains("多路径"), o.center.reason)
+        assertTrue(o.imu!!.multipathSigmaM > 0.03)
         assertTrue(!o.dualMismatch)
         // 对比：RTK 主导会被拉偏约 3 cm
         sim.fusion.mode = HeightMode.RTK_LED
@@ -348,18 +349,33 @@ class ImuLedReplayTest {
     }
 
     /**
-     * 坡地（RTK 差：sigma_u 3.3–4.7 cm、左右差到 7 cm）：RTK 基本不可信，IMU 主导推到精度超限就如实报不可用，
-     * 不会像 RTK 主导那样一直显示可用。
+     * 坡地（多路径：sigma_u 3.3–4.7 cm、左右差到 7 cm，单天线误差约 2.5–3 cm）：开头静止时对点归零，之后一路多路径。
+     * RTK 降权使用，高程靠 IMU 推算；推算误差到上限（约 15–20 m）之前可用。没有真值，只看行为：
+     * 识别出多路径、降权使用、不发生重新起算。精度见 [MultipathTest]。
      */
     @Test
-    fun slope_poorRtk_reportsHonestly() {
-        val r = replay("manual_slope_080112", imuCfg)
-        val untrusted = r.reasons.count { it.contains("高程精度") || it.contains("推算误差") }
-        val invalid = r.st.count { it == SideStatus.INVALID }
-        println("坡地：IMU 主导 可用 %.0f%%，不可用 %.0f%%（RTK 不可信相关 %d 条）；高频 RTK 主导 %.2f / IMU 主导 %.2f mm".format(
-            (r.st.size - invalid) * 100.0 / r.st.size, invalid * 100.0 / r.st.size, untrusted,
-            hfStd(r.rtk.filter { it.isFinite() }) * 1e3, hfStd(r.imu.filter { it.isFinite() }) * 1e3))
-        assertTrue(untrusted > r.st.size / 2)
-        assertTrue(invalid > r.st.size / 3)
+    fun slope_multipath_degradedUse() {
+        val ev = load("manual_slope_080112")
+        val f = HeightFusion(imuCfg).also { it.applyPitchBias(-0.52, 0.02) }
+        val t0 = ev.first().t
+        var zeroed = false
+        var usable = 0; var n = 0; var invalidAt = Double.NaN; var maxMp = 0.0
+        for (e in ev) {
+            Replay.feed(f, e)
+            if (!zeroed && e.t - t0 > 4.0) { f.startZero(4.0, 0.0); zeroed = true }
+            if (e is ReplayEvent.Fix && e.fix.side == Side.LEFT && f.output().zero.state == ZeroState.DONE) {
+                val o = f.output(); n++
+                if (o.center.usable) usable++ else if (invalidAt.isNaN()) invalidAt = o.imu!!.distanceSinceTrustedM
+                maxMp = maxOf(maxMp, o.imu!!.multipathSigmaM)
+            }
+        }
+        val o = f.output()
+        println("坡地（多路径）：归零后可用 %.0f%%，推到 %.1f m 精度超限；单天线多路径最大 ±%.1f cm；RTK 可信 %d 块、降权 %d 块、未用 %d 块；重新起算 %d 次".format(
+            usable * 100.0 / n, invalidAt, maxMp * 100, o.imu!!.acceptedBlocks, o.imu!!.degradedBlocks, o.imu!!.rejectedBlocks, o.imu!!.reanchors))
+        assertEquals(ZeroState.DONE, o.zero.state)
+        assertTrue(maxMp > 0.02)
+        assertTrue(o.imu!!.degradedBlocks > o.imu!!.acceptedBlocks)
+        assertEquals(0, o.imu!!.reanchors)
+        assertTrue(invalidAt > 10.0, "超限距离 $invalidAt")
     }
 }

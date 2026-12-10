@@ -230,9 +230,18 @@ private fun DeadReckoning(imu: ImuLedStatus, zeroed: Boolean) {
             Text("推算误差 ±%.1f / %.1f mm".format(imu.sigmaDrM * 1000, limit * 1000), fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = Palette.ink)
             Text("总精度 ±%.1f mm%s".format(imu.sigmaM * 1000, if (zeroed) "" else "（未归零）"), fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = Palette.muted)
         }
+        val mp = imu.multipathSigmaM
+        if (mp.isFinite()) {
+            // 单天线 RTK 高程慢误差（由左右天线之差估计）：开阔地约 1–1.5 cm，多路径 2.5 cm 以上
+            val bad = mp > 0.02
+            Text(
+                if (bad) "多路径 ±%.1f cm：RTK 降权使用，高程主要靠 IMU 推算".format(mp * 100) else "RTK 正常（±%.1f cm）".format(mp * 100),
+                fontSize = 12.sp, color = if (bad) Palette.hold else Palette.muted, modifier = Modifier.fillMaxWidth(),
+            )
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("零偏 %+.3f° ± %.3f°".format(imu.pitchBiasDeg, imu.pitchBiasSigmaDeg), fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = Palette.muted)
-            Text("RTK 采用 ${imu.acceptedBlocks} · 未用 ${imu.rejectedBlocks}" + (if (imu.reanchors > 0) " · 重起算 ${imu.reanchors}" else ""),
+            Text("RTK 可信 ${imu.acceptedBlocks} · 降权 ${imu.degradedBlocks} · 未用 ${imu.rejectedBlocks}" + (if (imu.reanchors > 0) " · 重起算 ${imu.reanchors}" else ""),
                 fontSize = 12.sp, color = Palette.muted)
         }
     }

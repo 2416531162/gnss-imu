@@ -79,8 +79,14 @@ data class ImuLedStatus(
     val pitchBiasSigmaDeg: Double,
     /** 左右天线换算到参考点后的差（1 s 平滑，米）。 */
     val dualDiffM: Double,
-    /** 最近一次 RTK 没被采用的原因。 */
+    /** 最近一次 RTK 没被采用 / 降权的原因。 */
     val note: String,
+    /** 当前估计的单根天线 RTK 高程慢误差（米，1σ），由左右天线之差实时估计。开阔地约 1–1.5 cm，多路径 2.5–5 cm。 */
+    val multipathSigmaM: Double = Double.NaN,
+    /** 采用的降权（多路径）RTK 块数。 */
+    val degradedBlocks: Int = 0,
+    /** 距最后一次采用降权 RTK 的时间（秒）。 */
+    val degradedAgeS: Double = Double.POSITIVE_INFINITY,
 )
 
 data class FusionOutput(
@@ -419,6 +425,9 @@ class HeightFusion(val cfg: FusionConfig = FusionConfig()) {
                 "精度 ±%.1f mm 超限，需要可信 RTK 或已知高程".format(sigma * 1000) +
                 (if (zeroed && zero.message == RESTORED) "（重启后请重新归零）" else hint)
             tNow - imuLed.lastAcceptT <= cfg.trustedRecentS -> SideStatus.RTK to ""
+            tNow - imuLed.lastDegradedT <= cfg.trustedRecentS -> SideStatus.HOLD to
+                "IMU 推算 + 多路径 RTK 降权修正 · 距上次可信高程 %.1f m · 推算误差 ±%.1f mm（单天线多路径约 ±%.1f cm）".format(
+                    dist, dr * 1000, imuLed.multipathSigma * 100)
             else -> SideStatus.HOLD to "IMU 推算 · 距上次可信高程 %.1f m · 推算误差 ±%.1f mm".format(dist, dr * 1000) + note
         }
     }
@@ -449,6 +458,8 @@ class HeightFusion(val cfg: FusionConfig = FusionConfig()) {
         acceptedBlocks = imuLed.acceptedBlocks, rejectedBlocks = imuLed.rejectedBlocks, reanchors = imuLed.reanchors,
         pitchBiasDeg = Math.toDegrees(imuLed.bias), pitchBiasSigmaDeg = Math.toDegrees(imuLed.sigmaBias),
         dualDiffM = imuLed.dualDiff, note = imuLed.note,
+        multipathSigmaM = imuLed.multipathSigma, degradedBlocks = imuLed.degradedBlocks,
+        degradedAgeS = tNow - imuLed.lastDegradedT,
     )
 
     fun output(): FusionOutput {
