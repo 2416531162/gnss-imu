@@ -34,7 +34,7 @@ class MultipathTest {
             rows.map { it[4].toDouble() }.toDoubleArray(), rows.map { it[5].toInt() }.toIntArray())
     }
 
-    class Stats(val p95: Double, val max: Double, val usable: Double, val p95All: Double = Double.NaN)
+    class Stats(val p95: Double, val max: Double, val usable: Double, val p95All: Double = Double.NaN, val maxAll: Double = Double.NaN)
     class Result(val rtk: Stats, val imu: Stats)
 
     private fun p95(x: List<Double>) = if (x.isEmpty()) Double.NaN else x.map { abs(it) }.sorted()[(0.95 * (x.size - 1)).toInt()]
@@ -85,7 +85,8 @@ class MultipathTest {
         fun stats(col: Int, okCol: Int): Stats {
             val d = (0 until n).filter { dirty[it][okCol] > 0 && clean[it][col].isFinite() && dirty[it][col].isFinite() }.map { dirty[it][col] - clean[it][col] }
             val all = (0 until n).filter { clean[it][col].isFinite() && dirty[it][col].isFinite() }.map { dirty[it][col] - clean[it][col] }
-            return Stats(p95(d), d.maxOfOrNull { abs(it) } ?: Double.NaN, (0 until n).count { dirty[it][okCol] > 0 } / n.toDouble(), p95(all))
+            return Stats(p95(d), d.maxOfOrNull { abs(it) } ?: Double.NaN, (0 until n).count { dirty[it][okCol] > 0 } / n.toDouble(), p95(all),
+                all.maxOfOrNull { abs(it) } ?: Double.NaN)
         }
         return Result(stats(1, 2), stats(3, 4))
     }
@@ -127,17 +128,17 @@ class MultipathTest {
         for (mp in listOf("mp_080112", "mp_075907")) {
             for ((vname, c) in variants) {
                 println("== 注入 $mp · IMU 主导：$vname ==")
-                println("底数据          RTK主导 P95/最大 mm 可用%   | IMU主导 P95/最大 mm 可用%  全程P95")
-                val all = ArrayList<Double>(); val use = ArrayList<Double>()
+                println("底数据          RTK主导 P95/最大 mm 可用%   | IMU主导 P95/最大 mm 可用%  全程P95/最大")
+                val all = ArrayList<Double>(); val use = ArrayList<Double>(); val mx = ArrayList<Double>()
                 for ((name, ev) in bases) {
                     diag = System.getenv("MP_DIAG") == name && vname == "多路径降权"
                     val r = evaluate(ev, mp, c) { it.applyPitchBias(-0.52, 0.02) }
                     if (r.rtk.p95.isNaN()) continue
-                    all += r.imu.p95All; use += r.imu.usable
-                    println("%-14s  %5.1f / %5.1f  %5.1f%%  | %5.1f / %5.1f  %5.1f%%  %5.1f".format(name,
-                        r.rtk.p95 * 1e3, r.rtk.max * 1e3, r.rtk.usable * 100, r.imu.p95 * 1e3, r.imu.max * 1e3, r.imu.usable * 100, r.imu.p95All * 1e3))
+                    all += r.imu.p95All; use += r.imu.usable; mx += r.imu.maxAll
+                    println("%-14s  %5.1f / %5.1f  %5.1f%%  | %5.1f / %5.1f  %5.1f%%  %5.1f / %5.1f".format(name,
+                        r.rtk.p95 * 1e3, r.rtk.max * 1e3, r.rtk.usable * 100, r.imu.p95 * 1e3, r.imu.max * 1e3, r.imu.usable * 100, r.imu.p95All * 1e3, r.imu.maxAll * 1e3))
                 }
-                summary += "%s %-16s 全程 P95 平均 %5.1f 最差 %5.1f mm，可用 %4.1f%%".format(mp, vname, all.average() * 1e3, all.max() * 1e3, use.average() * 100)
+                summary += "%s %-16s 全程 P95 平均 %5.1f 最差 %5.1f mm，全程最大 %5.1f mm，可用 %4.1f%%".format(mp, vname, all.average() * 1e3, all.max() * 1e3, mx.max() * 1e3, use.average() * 100)
             }
         }
         summary.forEach(::println)
