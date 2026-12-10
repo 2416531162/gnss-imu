@@ -42,6 +42,8 @@ data class GnssFix(
     val solution: Solution,
     val sigmaUM: Double = Double.NaN,
     val diffAgeS: Double = Double.NaN,
+    /** 参与解算的卫星数，不知道填 -1（不检查）。 */
+    val sats: Int = -1,
 )
 
 /**
@@ -65,3 +67,6 @@ data class SpeedSample(val t: Double, val forwardMps: Double)
  */
 fun forwardSpeed(groundSpeedMps: Double, trackDeg: Double, headingDeg: Double): Double =
     groundSpeedMps * kotlin.math.cos(Math.toRadians(trackDeg - headingDeg))
+
+/** 已知高程（水准仪、全站仪、桩点）对应车上的哪个点。 */
+enum class KnownPoint { CENTER, LEFT, RIGHT }

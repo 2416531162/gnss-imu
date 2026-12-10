@@ -19,6 +19,9 @@ internal class AntennaHeightFilter(private val cfg: FusionConfig, private val an
     var initialized = false; private set
     var z = 0.0; private set
     var bias = Math.toRadians(cfg.pitchBiasInitDeg); private set
+    // 初始化时用的零偏和精度（标定后由 setBias 改）
+    private var biasInit = Math.toRadians(cfg.pitchBiasInitDeg)
+    private var biasInitSigma = Math.toRadians(cfg.pitchBiasSigmaDeg)
     private var pzz = 0.0
     private var pzb = 0.0
     private var pbb = 0.0
@@ -102,9 +105,9 @@ internal class AntennaHeightFilter(private val cfg: FusionConfig, private val an
         if (!initialized) {
             initialized = true
             z = fix.heightM + shift
-            bias = Math.toRadians(cfg.pitchBiasInitDeg)
+            bias = biasInit
             pzz = r * r; pzb = 0.0
-            val sb = Math.toRadians(cfg.pitchBiasSigmaDeg); pbb = sb * sb
+            pbb = biasInitSigma * biasInitSigma
             lastAcceptedT = fix.t; rejectStartT = Double.NaN; lastInnovation = 0.0
             return true
         }
@@ -135,6 +138,14 @@ internal class AntennaHeightFilter(private val cfg: FusionConfig, private val an
         pzz = nzz; pzb = nzb; pbb = nbb
         lastAcceptedT = max(lastAcceptedT, fix.t)
         return true
+    }
+
+    /** 写入标定好的俯仰零偏（弧度）。 */
+    fun setBias(rad: Double, sigmaRad: Double) {
+        biasInit = rad; biasInitSigma = sigmaRad
+        bias = rad
+        pzb = 0.0; pbb = sigmaRad * sigmaRad
+        lastLever = Double.NaN
     }
 
     val sigmaZ: Double get() = sqrt(max(pzz, 0.0))
