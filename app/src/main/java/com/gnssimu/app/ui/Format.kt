@@ -2,6 +2,7 @@ package com.gnssimu.app.ui
 
 import androidx.compose.ui.graphics.Color
 import com.gnssimu.core.HeightFusion
+import com.gnssimu.core.HeightMode
 import com.gnssimu.core.SideStatus
 import com.gnssimu.core.Solution
 import kotlin.math.abs
@@ -27,10 +28,15 @@ fun statusColor(s: SideStatus) = when (s) {
     SideStatus.INVALID -> Palette.invalid
 }
 
-fun statusLabel(s: SideStatus) = when (s) {
-    SideStatus.RTK -> "RTK 固定"
+fun statusLabel(s: SideStatus, mode: HeightMode = HeightMode.RTK_LED) = when (s) {
+    SideStatus.RTK -> if (mode == HeightMode.IMU_LED) "RTK 修正" else "RTK 固定"
     SideStatus.HOLD -> "IMU 推算"
     SideStatus.INVALID -> "不可用"
+}
+
+fun modeLabel(m: HeightMode) = when (m) {
+    HeightMode.RTK_LED -> "RTK 主导"
+    HeightMode.IMU_LED -> "IMU 主导"
 }
 
 fun solutionLabel(s: Solution) = HeightFusion.solutionName(s)

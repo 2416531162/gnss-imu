@@ -8,7 +8,10 @@ import com.gnssimu.core.SpeedSample
  * 数据接入接口。卫星（左右天线）和 IMU 的读取由接入方实现，比如：
  *   - UM982 串口（USB 转串口 / 蓝牙）：解析主天线 BESTPOS、副天线 BESTNAVH（或 GGA），
  *     每次定位调 [SensorSink.onFix]，side 按天线位置填 LEFT / RIGHT；
- *     BESTVEL 的地速、航迹配合双天线航向用 [com.gnssimu.core.forwardSpeed] 换成前进速度调 [SensorSink.onSpeed]
+ *     sigma_u（高程标准差）、差分龄期、参与解算的卫星数都要填（IMU 主导靠它们判断 RTK 可不可信）；
+ *     BESTVEL 的地速、航迹配合双天线航向（HEADING，车头方位 = 基线方位 − 90°，按实际安装）
+ *     用 [com.gnssimu.core.forwardSpeed] 换成前进速度调 [SensorSink.onSpeed]。
+ *     IMU 主导没有速度就不能推算，所以速度要一直给（浮点解时多普勒速度照样有效）
  *   - IMU（HDA536T / SCH16T 等）：横滚、俯仰换成 ROS 前-左-上约定（横滚正 = 左高，俯仰正 = 车头低）调 [SensorSink.onImu]
  *
  * 时间：所有 t 用同一个单调时钟（秒），比如 SystemClock.elapsedRealtimeNanos() / 1e9。

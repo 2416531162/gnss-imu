@@ -26,6 +26,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gnssimu.app.TrendPoint
+import com.gnssimu.core.HeightMode
 import com.gnssimu.core.SideOutput
 import com.gnssimu.core.SideStatus
 
@@ -41,6 +42,7 @@ fun HeightPanel(
     zeroed: Boolean,
     textMeasurer: TextMeasurer,
     modifier: Modifier = Modifier,
+    mode: HeightMode = HeightMode.RTK_LED,
 ) {
     val status = side?.status ?: SideStatus.INVALID
     val sc = statusColor(status)
@@ -57,7 +59,7 @@ fun HeightPanel(
             Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Palette.ink)
             Spacer(Modifier.weight(1f))
             Text(
-                statusLabel(status), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                statusLabel(status, mode), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.background(sc, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 3.dp),
             )
         }
